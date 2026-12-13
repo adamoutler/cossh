@@ -124,7 +124,7 @@ class SshService : Service() {
 
             ACTION_DISCONNECT -> {
                 if (intent.hasExtra(EXTRA_SESSION_ID) == true) {
-                    stopSshConnection(sessionId)
+                    stopSshConnection(sessionId, profileId)
                 } else if (profileId != null) {
                     // Disconnect all sessions for this profile? The prompt said stopSshConnection to take sessionId.
                     // If no sessionId provided but we want to disconnect, maybe stop all?
@@ -168,6 +168,9 @@ class SshService : Service() {
                 val storageManager = SecurityStorageManager(applicationContext)
                 val identityStorageManager = IdentityStorageManager(applicationContext)
                 profile = storageManager.getProfile(profileId)
+                if (!job.isActive) {
+                    throw kotlinx.coroutines.CancellationException("Connection cancelled")
+                }
                 if (profile != null) {
                     ConnectionStateRepository.updateConnectionState(profileId, ConnectionState.Connecting)
                     ConnectionStateRepository.updateSessionState(sessionId, ConnectionState.Connecting)
@@ -282,7 +285,7 @@ class SshService : Service() {
                             attemptProfile?.clearSensitiveData()
                         }
                     }
-                } else {
+                } else if (job.isActive) {
                     AppLog.d("SshService", "Profile not found: $profileId")
                     ConnectionStateRepository.updateConnectionState(profileId, ConnectionState.Error("Profile not found"))
                     ConnectionStateRepository.updateSessionState(sessionId, ConnectionState.Error("Profile not found"))
@@ -334,8 +337,8 @@ class SshService : Service() {
         }
     }
 
-    private fun stopSshConnection(sessionId: String) {
-        val profileId = ConnectionStateRepository.sessions[sessionId]?.profileId
+    private fun stopSshConnection(sessionId: String, fallbackProfileId: String? = null) {
+        val profileId = ConnectionStateRepository.sessions[sessionId]?.profileId ?: fallbackProfileId
         if (profileId != null) {
             ConnectionStateRepository.updateConnectionState(profileId, ConnectionState.Disconnecting)
         }
