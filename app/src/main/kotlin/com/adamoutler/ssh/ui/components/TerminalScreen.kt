@@ -64,6 +64,48 @@ fun configureTerminalEditorInfo(editorInfo: EditorInfo): EditorInfo {
     return editorInfo
 }
 
+internal fun resolveInitialTerminalInputState(
+    profileTerminalInputState: Int?,
+    initialTerminalInputState: Int = 1,
+): Int = when {
+    profileTerminalInputState == 2 -> 2
+    initialTerminalInputState == 0 -> 0
+    else -> initialTerminalInputState
+}
+
+internal fun toggleTerminalInputStateOnSingleTap(currentState: Int): Int = when (currentState) {
+    2 -> 2
+    0 -> 1
+    else -> 0
+}
+
+internal fun showTerminalSoftKeyboard(
+    terminalView: TerminalView,
+    activityWindow: android.view.Window?,
+) {
+    terminalView.requestFocus()
+    if (activityWindow != null) {
+        val insetsController = androidx.core.view.WindowInsetsControllerCompat(activityWindow, terminalView)
+        insetsController.show(androidx.core.view.WindowInsetsCompat.Type.ime())
+    } else {
+        val imm = terminalView.context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+        imm?.showSoftInput(terminalView, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+    }
+}
+
+internal fun hideTerminalSoftKeyboard(
+    terminalView: TerminalView,
+    activityWindow: android.view.Window?,
+) {
+    if (activityWindow != null) {
+        val insetsController = androidx.core.view.WindowInsetsControllerCompat(activityWindow, terminalView)
+        insetsController.hide(androidx.core.view.WindowInsetsCompat.Type.ime())
+    } else {
+        val imm = terminalView.context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+        imm?.hideSoftInputFromWindow(terminalView.windowToken, 0)
+    }
+}
+
 @Composable
 fun TerminalScreen(
     profileId: String,
@@ -253,7 +295,7 @@ fun TerminalScreenContent(
     onPaste: () -> Unit = {},
     isTerminated: Boolean = false,
     profile: com.adamoutler.ssh.data.ConnectionProfile? = null,
-    initialTerminalInputState: Int = 0,
+    initialTerminalInputState: Int = 1,
     terminalViewModel: TerminalViewModel? = null,
     currentTheme: TerminalTheme = TerminalTheme.COBALT_BLUE,
     currentFont: TerminalFontChoice = TerminalFontChoice.DEFAULT_MONOSPACE,
@@ -361,7 +403,34 @@ fun TerminalScreenContent(
         }
     }
 
-    var terminalInputState by remember { androidx.compose.runtime.mutableIntStateOf(profile?.terminalInputState ?: initialTerminalInputState) }
+    var terminalInputState by remember(sessionId) {
+        androidx.compose.runtime.mutableIntStateOf(
+            resolveInitialTerminalInputState(
+                profileTerminalInputState = profile?.terminalInputState,
+                initialTerminalInputState = initialTerminalInputState,
+            ),
+        )
+    }
+    val logEntries by ConnectionLogRepository.getLogFlow(sessionId).collectAsState()
+    val connectionStates by ConnectionStateRepository.connectionStates.collectAsState()
+    val sessionStates by ConnectionStateRepository.sessionStates.collectAsState()
+    val isSessionConnecting = connectionStates[profileId] is com.adamoutler.ssh.network.ConnectionState.Connecting ||
+        sessionStates[sessionId] is com.adamoutler.ssh.network.ConnectionState.Connecting
+    val isSessionConnected = connectionStates[profileId] is com.adamoutler.ssh.network.ConnectionState.Connected ||
+        sessionStates[sessionId] is com.adamoutler.ssh.network.ConnectionState.Connected
+    val showLogOverlay = isSessionConnecting || (logEntries.isNotEmpty() && !isSessionConnected)
+
+    androidx.compose.runtime.LaunchedEffect(terminalViewRef, showLogOverlay) {
+        val tv = terminalViewRef
+        if (tv != null && !showLogOverlay && terminalInputState != 0) {
+            tv.post {
+                if (terminalInputState != 0) {
+                    val activityWindow = (tv.context as? android.app.Activity)?.window ?: window
+                    showTerminalSoftKeyboard(tv, activityWindow)
+                }
+            }
+        }
+    }
     var showOverlayButtons by remember { mutableStateOf(false) }
     var showTerminalMenuBottomSheet by remember { mutableStateOf(false) }
     val ctrlState = remember { mutableStateOf(ModifierState.INACTIVE) }
@@ -706,7 +775,7 @@ fun TerminalScreenContent(
 
                                 if (!isFixed) {
                                     // Standard mode: Toggle between 0 (hidden) and 1 (shown keyboard+buttons temporarily)
-                                    terminalInputState = if (terminalInputState == 0) 1 else 0
+                                    terminalInputState = toggleTerminalInputStateOnSingleTap(terminalInputState)
 
                                     coroutineScope.launch(kotlinx.coroutines.Dispatchers.IO) {
                                         profile?.copy(terminalInputState = terminalInputState)?.let { updatedProfile ->
@@ -715,24 +784,12 @@ fun TerminalScreenContent(
                                     }
                                 }
 
-                                terminalView.requestFocus()
                                 val activityWindow = (ctx as? android.app.Activity)?.window
-                                val imm = ctx.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
-
                                 if (isFixed || terminalInputState == 1) {
-                                    if (activityWindow != null) {
-                                        val insetsController = androidx.core.view.WindowInsetsControllerCompat(activityWindow, terminalView)
-                                        insetsController.show(androidx.core.view.WindowInsetsCompat.Type.ime())
-                                    } else {
-                                        imm.showSoftInput(terminalView, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
-                                    }
+                                    showTerminalSoftKeyboard(terminalView, activityWindow)
                                 } else {
-                                    if (window != null) {
-                                        val insetsController = androidx.core.view.WindowInsetsControllerCompat(window, terminalView)
-                                        insetsController.hide(androidx.core.view.WindowInsetsCompat.Type.ime())
-                                    } else {
-                                        imm.hideSoftInputFromWindow(terminalView.windowToken, 0)
-                                    }
+                                    terminalView.requestFocus()
+                                    hideTerminalSoftKeyboard(terminalView, activityWindow)
                                 }
                             }
 
@@ -957,15 +1014,6 @@ fun TerminalScreenContent(
                     profile = profile,
                 )
             }
-
-            val logEntries by ConnectionLogRepository.getLogFlow(sessionId).collectAsState()
-            val connectionStates by ConnectionStateRepository.connectionStates.collectAsState()
-            val sessionStates by ConnectionStateRepository.sessionStates.collectAsState()
-            val isSessionConnecting = connectionStates[profileId] is com.adamoutler.ssh.network.ConnectionState.Connecting ||
-                sessionStates[sessionId] is com.adamoutler.ssh.network.ConnectionState.Connecting
-            val isSessionConnected = connectionStates[profileId] is com.adamoutler.ssh.network.ConnectionState.Connected ||
-                sessionStates[sessionId] is com.adamoutler.ssh.network.ConnectionState.Connected
-            val showLogOverlay = isSessionConnecting || (logEntries.isNotEmpty() && !isSessionConnected)
 
             androidx.compose.animation.AnimatedVisibility(
                 visible = showLogOverlay,

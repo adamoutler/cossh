@@ -166,4 +166,59 @@ class ConnectionListViewModelDragDropTest {
 
         println("SUCCESS: Category reorder correctly moved entire blocks and preserved across reloads")
     }
+
+    @Test
+    fun testDragAndDropReorderPreservesSavedPasswords() {
+        val p1 = ConnectionProfile(
+            id = "id1",
+            nickname = "Nick1",
+            host = "host1",
+            username = "u1",
+            authType = AuthType.PASSWORD,
+            password = "secret-password-1".toByteArray(),
+            sortOrder = 0,
+        )
+        val p2 = ConnectionProfile(
+            id = "id2",
+            nickname = "Nick2",
+            host = "host2",
+            username = "u2",
+            authType = AuthType.PASSWORD,
+            password = "secret-password-2".toByteArray(),
+            sortOrder = 1,
+        )
+        storageManager.saveProfile(p1)
+        storageManager.saveProfile(p2)
+
+        viewModel.loadProfiles()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        var loadRetries = 0
+        while (viewModel.flatItems.value.size < 3 && loadRetries < 100) {
+            ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+            Thread.sleep(10)
+            loadRetries++
+        }
+
+        // Reorder index 0 -> index 1
+        viewModel.moveProfileInFlatList(0, 1)
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        var retries = 0
+        while (retries < 300) {
+            ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+            val savedP1 = storageManager.getProfile("id1")
+            val savedP2 = storageManager.getProfile("id2")
+            if (savedP1 != null && savedP2 != null && savedP1.sortOrder > savedP2.sortOrder) break
+            Thread.sleep(20)
+            retries++
+        }
+
+        val reloadedP1 = storageManager.getProfile("id1")
+        val reloadedP2 = storageManager.getProfile("id2")
+        org.junit.Assert.assertNotNull("Password for id1 must survive reorder", reloadedP1?.password)
+        org.junit.Assert.assertNotNull("Password for id2 must survive reorder", reloadedP2?.password)
+        assertEquals("secret-password-1", String(reloadedP1!!.password!!))
+        assertEquals("secret-password-2", String(reloadedP2!!.password!!))
+    }
 }

@@ -125,7 +125,7 @@ data class ConnectionProfile(
     val portForwards: List<PortForwardConfig> = emptyList(),
     val commandSnippets: List<CommandSnippet> = emptyList(),
     val initialDirectory: String? = null,
-    val terminalInputState: Int = 0,
+    val terminalInputState: Int = 1,
     val keepScreenOnMode: KeepScreenOnMode = KeepScreenOnMode.SYSTEM_DEFAULT,
     val useLocalDns: Boolean = false,
     val colorTheme: String? = null,

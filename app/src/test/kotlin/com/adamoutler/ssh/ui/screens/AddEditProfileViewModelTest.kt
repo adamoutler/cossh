@@ -452,4 +452,34 @@ class AddEditProfileViewModelTest {
         assertEquals(true, updatedProfile?.cursorBlink)
         assertEquals(true, updatedProfile?.allowLegacyAlgorithms)
     }
+
+    @Test
+    fun `test terminalInputState defaults to 1 in ConnectionProfile and AddEditProfileViewModel`() {
+        val defaultProfile = ConnectionProfile(
+            id = "default-input-state",
+            nickname = "Default Server",
+            host = "10.0.0.1",
+        )
+        assertEquals(1, defaultProfile.terminalInputState)
+
+        val (viewModel, _, _) = createViewModel()
+        assertEquals(1, viewModel.uiState.value.terminalInputState)
+
+        viewModel.saveProfile(
+            id = "saved-default-input-state",
+            nickname = "Saved Default",
+            host = "10.0.0.2",
+            port = "22",
+            protocol = Protocol.SSH,
+            username = "admin",
+            authType = AuthType.PASSWORD,
+            password = null,
+            keyReference = null,
+        )
+        assertEquals(1, viewModel.getProfile("saved-default-input-state")?.terminalInputState)
+
+        viewModel.updateState { it.copy(nickname = "Form Default", host = "10.0.0.3") }
+        assertTrue(viewModel.saveProfileFromState("form-default-input-state"))
+        assertEquals(1, viewModel.getProfile("form-default-input-state")?.terminalInputState)
+    }
 }

@@ -125,7 +125,11 @@ class ConnectionListViewModel(
         launchWithHandler {
             val profile = storageManager.getProfile(profileId)
             if (profile != null) {
-                storageManager.saveProfile(profile.copy(folderId = folderId))
+                try {
+                    storageManager.updateProfileMetadata(profile.copy(folderId = folderId))
+                } finally {
+                    profile.clearSensitiveData()
+                }
                 loadProfiles()
             }
         }
@@ -205,7 +209,7 @@ class ConnectionListViewModel(
         }
 
         launchWithHandler(Dispatchers.IO) {
-            updatedProfiles.forEach { storageManager.saveProfile(it) }
+            updatedProfiles.forEach { storageManager.updateProfileMetadata(it) }
             loadProfiles()
         }
     }

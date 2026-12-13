@@ -420,4 +420,63 @@ class SecurityStorageManagerTest {
             // expected or ignored
         }
     }
+
+    @Test
+    fun testUpdateProfileMetadata_PreservesSavedPassword() {
+        val original = ConnectionProfile(
+            id = "meta-preserve-pwd",
+            nickname = "Production Box",
+            host = "prod.example.com",
+            username = "ops",
+            authType = AuthType.PASSWORD,
+            password = "top-secret-password".toByteArray(),
+            sortOrder = 0,
+            folderId = null,
+        )
+        storageManager.saveProfile(original)
+
+        // Fetch via getAllProfiles() which intentionally omits password (password == null)
+        val summary = storageManager.getAllProfiles().first { it.id == "meta-preserve-pwd" }
+        assertNull("Summary from getAllProfiles must have null password", summary.password)
+
+        // Update metadata (e.g., reorder + move folder)
+        storageManager.updateProfileMetadata(summary.copy(sortOrder = 5, folderId = "Prod"))
+
+        val reloaded = storageManager.getProfile("meta-preserve-pwd")
+        assertNotNull(reloaded)
+        assertEquals(5, reloaded!!.sortOrder)
+        assertEquals("Prod", reloaded.folderId)
+        assertNotNull("Saved password must be preserved after updateProfileMetadata", reloaded.password)
+        assertEquals("top-secret-password", String(reloaded.password!!))
+    }
+
+    @Test
+    fun testUpdateProfileMetadata_RejectsEphemeralProfile() {
+        val ephemeral = ConnectionProfile(
+            id = "ephemeral_meta_1",
+            nickname = "Temp",
+            host = "10.0.0.1",
+            isEphemeral = true,
+        )
+        try {
+            storageManager.updateProfileMetadata(ephemeral)
+            fail("Expected IllegalArgumentException for ephemeral profile")
+        } catch (_: IllegalArgumentException) {
+            // expected
+        }
+    }
+
+    @Test
+    fun testGetProfile_IgnoresUnknownLegacyJsonFields() {
+        val legacyJson = """{"id":"legacy-1","nickname":"Old Box","host":"10.0.0.9","unknownLegacyField":"deprecated_value"}"""
+        storageManager.encryptedPrefs.edit().putString("legacy-1", legacyJson).apply()
+
+        val loaded = storageManager.getProfile("legacy-1")
+        assertNotNull("Legacy profile with unknown JSON fields should still deserialize", loaded)
+        assertEquals("Old Box", loaded!!.nickname)
+        assertEquals("10.0.0.9", loaded.host)
+
+        val all = storageManager.getAllProfiles()
+        assertTrue("getAllProfiles should include legacy profile with unknown JSON fields", all.any { it.id == "legacy-1" })
+    }
 }

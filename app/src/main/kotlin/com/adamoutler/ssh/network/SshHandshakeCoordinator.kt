@@ -302,6 +302,7 @@ open class SshHandshakeCoordinator(
         client.timeout = 10000
 
         val identity = resolveIdentity(profile)
+        val trimmedHost = profile.host.trim()
 
         try {
             configureHostKeyVerifier(client, isAutonomousReconnect)
@@ -338,7 +339,7 @@ open class SshHandshakeCoordinator(
                             )
                         }
                         try {
-                            PortKnockingManager.executePortKnockSequence(profile.host, knock)
+                            PortKnockingManager.executePortKnockSequence(trimmedHost, knock)
                         } catch (e: Exception) {
                             com.adamoutler.ssh.util.AppLog.w("SshHandshakeCoordinator", "Port knocking sequence failed (proceeding): ${e.message}")
                         }
@@ -349,20 +350,20 @@ open class SshHandshakeCoordinator(
                     ConnectionLogRepository.log(
                         sessionId = it,
                         milestone = ConnectionMilestone.DNS,
-                        message = "Resolving host '${profile.host}'...",
+                        message = "Resolving host '$trimmedHost'...",
                     )
                 }
 
                 if (profile.useLocalDns) {
-                    val inetAddresses = resolveHostLocally(profile.host)
+                    val inetAddresses = resolveHostLocally(trimmedHost)
                     if (!inetAddresses.isNullOrEmpty()) {
-                        val inetAddress = java.net.InetAddress.getByAddress(profile.host, inetAddresses[0].address)
-                        com.adamoutler.ssh.util.AppLog.d("SshHandshakeCoordinator", "Resolved ${profile.host} via local network DNS: ${inetAddress.hostAddress}")
+                        val inetAddress = java.net.InetAddress.getByAddress(trimmedHost, inetAddresses[0].address)
+                        com.adamoutler.ssh.util.AppLog.d("SshHandshakeCoordinator", "Resolved $trimmedHost via local network DNS: ${inetAddress.hostAddress}")
                         sessionId?.let {
                             ConnectionLogRepository.log(
                                 sessionId = it,
                                 milestone = ConnectionMilestone.DNS,
-                                message = "Resolved ${profile.host} to ${inetAddress.hostAddress} via local network DNS",
+                                message = "Resolved $trimmedHost to ${inetAddress.hostAddress} via local network DNS",
                             )
                             ConnectionLogRepository.log(
                                 sessionId = it,
@@ -372,7 +373,7 @@ open class SshHandshakeCoordinator(
                         }
                         connectClient(client, inetAddress, profile.port)
                     } else {
-                        com.adamoutler.ssh.util.AppLog.d("SshHandshakeCoordinator", "Local DNS resolution returned empty for ${profile.host}, using system fallback")
+                        com.adamoutler.ssh.util.AppLog.d("SshHandshakeCoordinator", "Local DNS resolution returned empty for $trimmedHost, using system fallback")
                         sessionId?.let {
                             ConnectionLogRepository.log(
                                 sessionId = it,
@@ -382,27 +383,27 @@ open class SshHandshakeCoordinator(
                             ConnectionLogRepository.log(
                                 sessionId = it,
                                 milestone = ConnectionMilestone.TCP,
-                                message = "Connecting TCP socket to ${profile.host}:${profile.port}...",
+                                message = "Connecting TCP socket to $trimmedHost:${profile.port}...",
                             )
                         }
-                        connectClient(client, profile.host, profile.port)
+                        connectClient(client, trimmedHost, profile.port)
                     }
                 } else {
                     sessionId?.let {
                         ConnectionLogRepository.log(
                             sessionId = it,
                             milestone = ConnectionMilestone.TCP,
-                            message = "Connecting TCP socket to ${profile.host}:${profile.port}...",
+                            message = "Connecting TCP socket to $trimmedHost:${profile.port}...",
                         )
                     }
-                    connectClient(client, profile.host, profile.port)
+                    connectClient(client, trimmedHost, profile.port)
                 }
 
                 sessionId?.let {
                     ConnectionLogRepository.log(
                         sessionId = it,
                         milestone = ConnectionMilestone.TCP,
-                        message = "TCP connection established to ${profile.host}:${profile.port}",
+                        message = "TCP connection established to $trimmedHost:${profile.port}",
                     )
                     try {
                         val banner = client.transport.serverVersion
@@ -418,9 +419,14 @@ open class SshHandshakeCoordinator(
             }
 
             val effectiveProfile = if (identity != null) {
-                profile.copy(username = identity.username, password = identity.password)
+                profile.copy(
+                    host = trimmedHost,
+                    username = identity.username,
+                    password = identity.password,
+                    authType = identity.authType,
+                )
             } else {
-                profile
+                profile.copy(host = trimmedHost)
             }
 
             try {
@@ -433,9 +439,9 @@ open class SshHandshakeCoordinator(
                     )
                 }
                 if (sessionId != null) {
-                    authenticateClient(client, profile, keyPair, identity, effectiveProfile, sessionId)
+                    authenticateClient(client, effectiveProfile, keyPair, identity, effectiveProfile, sessionId)
                 } else {
-                    authenticateClient(client, profile, keyPair, identity, effectiveProfile)
+                    authenticateClient(client, effectiveProfile, keyPair, identity, effectiveProfile)
                 }
                 try {
                     val auditManager = context?.let { com.adamoutler.ssh.security.audit.SecurityAuditLogManager.getInstance(it) }

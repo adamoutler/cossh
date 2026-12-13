@@ -1,5 +1,6 @@
 package com.adamoutler.ssh.ui.screens
 
+import android.app.Application
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -7,11 +8,19 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ApplicationProvider
+import com.adamoutler.ssh.backup.BackupManager
+import com.adamoutler.ssh.crypto.IdentityStorageManager
+import com.adamoutler.ssh.crypto.SecurityStorageManager
+import com.adamoutler.ssh.data.AuthType
+import com.adamoutler.ssh.data.ConnectionProfile
 import com.adamoutler.ssh.network.ActiveSessionState
+import com.adamoutler.ssh.network.ConnectionState
+import com.adamoutler.ssh.network.ConnectionStateRepository
 import com.adamoutler.ssh.ui.screens.connectionlist.ConnectionListContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -125,5 +134,97 @@ class ConnectionListScreenTest {
         assertTrue(startNewClicked)
         assertFalse(dismissed)
         assertEquals("", resumedSessionId)
+    }
+
+    @Test
+    fun testDirectTapClearsStaleErrorConnectionState() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val prefs = app.getSharedPreferences("test_direct_tap_error_${System.nanoTime()}", 0)
+        val storageManager = SecurityStorageManager(app, prefs)
+        val identityStorageManager = IdentityStorageManager(app, app.getSharedPreferences("test_ident_${System.nanoTime()}", 0))
+        val profile = ConnectionProfile(
+            id = "stale-error-profile",
+            nickname = "Stale Error Server",
+            host = "example.com",
+            username = "admin",
+            authType = AuthType.PASSWORD,
+        )
+        storageManager.saveProfile(profile)
+        val viewModel = ConnectionListViewModel(app, storageManager, BackupManager(app, storageManager, identityStorageManager), identityStorageManager)
+
+        ConnectionStateRepository.clearConnections()
+        ConnectionStateRepository.updateConnectionState(profile.id, ConnectionState.Error("Previous timeout"))
+
+        var stateAtConnectTime: ConnectionState? = ConnectionState.Error("not invoked")
+        var connectedProfileId: String? = null
+
+        composeTestRule.setContent {
+            ConnectionListScreen(
+                viewModel = viewModel,
+                onAddConnection = {},
+                onEditConnection = {},
+                onConnect = { id, _ ->
+                    connectedProfileId = id
+                    stateAtConnectTime = ConnectionStateRepository.connectionStates.value[id]
+                },
+                onSettingsRequested = {},
+                onManageIdentitiesRequested = {},
+            )
+        }
+
+        composeTestRule.waitUntil(timeoutMillis = 5000) {
+            composeTestRule.onAllNodesWithText("Stale Error Server").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithText("Stale Error Server").performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(profile.id, connectedProfileId)
+        assertNull("Stale ConnectionState.Error must be cleared before navigating to TerminalScreen", stateAtConnectTime)
+    }
+
+    @Test
+    fun testDirectTapClearsStaleDisconnectedConnectionState() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val prefs = app.getSharedPreferences("test_direct_tap_disc_${System.nanoTime()}", 0)
+        val storageManager = SecurityStorageManager(app, prefs)
+        val identityStorageManager = IdentityStorageManager(app, app.getSharedPreferences("test_ident2_${System.nanoTime()}", 0))
+        val profile = ConnectionProfile(
+            id = "stale-disc-profile",
+            nickname = "Stale Disconnected Server",
+            host = "example.org",
+            username = "admin",
+            authType = AuthType.PASSWORD,
+        )
+        storageManager.saveProfile(profile)
+        val viewModel = ConnectionListViewModel(app, storageManager, BackupManager(app, storageManager, identityStorageManager), identityStorageManager)
+
+        ConnectionStateRepository.clearConnections()
+        ConnectionStateRepository.updateConnectionState(profile.id, ConnectionState.Disconnected)
+
+        var stateAtConnectTime: ConnectionState? = ConnectionState.Disconnected
+        var connectedProfileId: String? = null
+
+        composeTestRule.setContent {
+            ConnectionListScreen(
+                viewModel = viewModel,
+                onAddConnection = {},
+                onEditConnection = {},
+                onConnect = { id, _ ->
+                    connectedProfileId = id
+                    stateAtConnectTime = ConnectionStateRepository.connectionStates.value[id]
+                },
+                onSettingsRequested = {},
+                onManageIdentitiesRequested = {},
+            )
+        }
+
+        composeTestRule.waitUntil(timeoutMillis = 5000) {
+            composeTestRule.onAllNodesWithText("Stale Disconnected Server").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithText("Stale Disconnected Server").performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(profile.id, connectedProfileId)
+        assertNull("Stale ConnectionState.Disconnected must be cleared before navigating to TerminalScreen", stateAtConnectTime)
     }
 }
