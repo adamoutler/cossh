@@ -127,7 +127,7 @@ class Sntrup761X25519KeyExchangeTest {
         hostKeyBuffer.putPublicKey(hostKeyPair.public)
         val hostKeyBytes = hostKeyBuffer.compactData
 
-        // Server computes exchange hash H
+        // Server computes exchange hash H using SSH string encoding for K (64-byte SHA-512)
         val hashBuffer = Buffer.PlainBuffer()
         hashBuffer.putString(vC)
         hashBuffer.putString(vS)
@@ -136,7 +136,7 @@ class Sntrup761X25519KeyExchangeTest {
         hashBuffer.putString(hostKeyBytes)
         hashBuffer.putBytes(clientPubBytes)
         hashBuffer.putBytes(serverResult.serverPublicKeyBytes)
-        hashBuffer.putMPInt(serverResult.k)
+        hashBuffer.putBytes(serverResult.sharedSecretBytes)
 
         val md = MessageDigest.getInstance("SHA-512")
         val expectedH = md.digest(hashBuffer.compactData)

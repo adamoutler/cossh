@@ -122,11 +122,10 @@ class SecureSshConfigTest {
             macNames.any { it.contains("hmac-sha2-256") || it.contains("hmac-sha2-512") },
         )
 
-        // Post-Quantum Hybrid KEX must be at the head of the suite
-        assertEquals(
-            "Post-Quantum hybrid KEX must be prioritized at the head of the suite",
-            "sntrup761x25519-sha512@openssh.com",
-            secureConfig.keyExchangeFactories.first().name,
+        // Exclude sntrup761x25519-sha512@openssh.com until SSHJ supports string-encoded K in KeyExchanger.gotNewKeys()
+        assertFalse(
+            "sntrup761x25519-sha512@openssh.com must not be advertised with SSHJ 0.40.0 mpint KeyExchanger",
+            kexNames.contains("sntrup761x25519-sha512@openssh.com"),
         )
     }
 
@@ -172,15 +171,12 @@ class SecureSshConfigTest {
         // Hardened: No sha1 or md5 in MACs
         assertFalse(macNames.any { it.contains("sha1") || it.contains("md5") })
 
-        // PQC Hybrid prioritized at index 0
-        assertEquals(
-            "sntrup761x25519-sha512@openssh.com",
-            secureConfig.keyExchangeFactories.first().name,
-        )
+        // sntrup761x25519 must be excluded to prevent ~50.4% mpint/string KEX signature failures on OpenSSH
+        assertFalse(kexNames.contains("sntrup761x25519-sha512@openssh.com"))
     }
 
     @Test
-    fun allowLegacyAlgorithms_true_retainsLegacyAlgorithmsAndPrioritizesPqc() {
+    fun allowLegacyAlgorithms_true_retainsLegacyAlgorithmsAndExcludesIncompatiblePqc() {
         val legacyConfig = SecureSshConfig(allowLegacyAlgorithms = true)
         val kexNames = legacyConfig.keyExchangeFactories.map { it.name.lowercase() }
         val cipherNames = legacyConfig.cipherFactories.map { it.name.lowercase() }
@@ -193,14 +189,7 @@ class SecureSshConfigTest {
         // Legacy compatibility: Retains SHA-1 and MD5 MACs
         assertTrue(macNames.any { it.contains("sha1") || it.contains("md5") })
 
-        // Post-Quantum hybrid KEX must still be prioritized at index 0 without duplication
-        assertEquals(
-            "sntrup761x25519-sha512@openssh.com",
-            legacyConfig.keyExchangeFactories.first().name,
-        )
-        assertEquals(
-            1,
-            legacyConfig.keyExchangeFactories.count { it.name == "sntrup761x25519-sha512@openssh.com" },
-        )
+        // sntrup761x25519 remains excluded for SSHJ 0.40.0 wire compatibility
+        assertFalse(kexNames.contains("sntrup761x25519-sha512@openssh.com"))
     }
 }

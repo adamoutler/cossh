@@ -132,6 +132,7 @@ class Sntrup761X25519KeyExchange : KeyExchangeBase(SHA512()) {
                 return ServerKeyExchangeResult(
                     serverPublicKeyBytes = serverPubKey,
                     k = k,
+                    sharedSecretBytes = combinedSecret.copyOf(),
                 )
             } finally {
                 sntruSecret.fill(0)
@@ -214,6 +215,17 @@ class Sntrup761X25519KeyExchange : KeyExchangeBase(SHA512()) {
 
             combinedSecret = combineSharedSecrets(sntrupSecret, x25519Secret)
             k = BigInteger(1, combinedSecret)
+
+            val buf = initializedBuffer()
+            buf.putString(hostKeyBytes)
+            buf.putBytes(clientPub)
+            buf.putBytes(serverPubKey)
+            // Per draft-kampanakis-curdle-ssh-pq-ke / OpenSSH sntrup761x25519-sha512@openssh.com,
+            // shared secret K is encoded as an SSH string (fixed 64 bytes), NOT an mpint.
+            buf.putBytes(combinedSecret)
+
+            digest.update(buf.array(), buf.rpos(), buf.available())
+            H = digest.digest()
         } catch (e: GeneralSecurityException) {
             throw TransportException(DisconnectReason.KEY_EXCHANGE_FAILED, "Cryptographic agreement failed", e)
         } finally {
@@ -221,20 +233,6 @@ class Sntrup761X25519KeyExchange : KeyExchangeBase(SHA512()) {
             x25519Secret?.fill(0)
             combinedSecret?.fill(0)
         }
-
-        val computedK = k ?: throw TransportException(
-            DisconnectReason.KEY_EXCHANGE_FAILED,
-            "Shared secret K calculation failed",
-        )
-
-        val buf = initializedBuffer()
-        buf.putString(hostKeyBytes)
-        buf.putBytes(clientPub)
-        buf.putBytes(serverPubKey)
-        buf.putMPInt(computedK)
-
-        digest.update(buf.array(), buf.rpos(), buf.available())
-        H = digest.digest()
 
         val signature = trans.hostKeyAlgorithm.newSignature()
         if (hostKey is com.hierynomus.sshj.userauth.certificate.Certificate<*>) {
@@ -285,12 +283,19 @@ data class ClientKeyExchangeKeys(
 data class ServerKeyExchangeResult(
     val serverPublicKeyBytes: ByteArray,
     val k: BigInteger,
+    val sharedSecretBytes: ByteArray = ByteArray(0),
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is ServerKeyExchangeResult) return false
-        return serverPublicKeyBytes.contentEquals(other.serverPublicKeyBytes) && k == other.k
+        return serverPublicKeyBytes.contentEquals(other.serverPublicKeyBytes) &&
+            k == other.k &&
+            sharedSecretBytes.contentEquals(other.sharedSecretBytes)
     }
 
-    override fun hashCode(): Int = 31 * serverPublicKeyBytes.contentHashCode() + k.hashCode()
+    override fun hashCode(): Int {
+        var result = 31 * serverPublicKeyBytes.contentHashCode() + k.hashCode()
+        result = 31 * result + sharedSecretBytes.contentHashCode()
+        return result
+    }
 }
