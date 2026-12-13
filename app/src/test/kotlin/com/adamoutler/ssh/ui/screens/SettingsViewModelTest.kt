@@ -44,6 +44,7 @@ class SettingsViewModelTest {
         val state = viewModel.uiState.value
         assertFalse("Show passphrase dialog should be false initially", state.showPassphraseDialog)
         assertFalse("Is syncing should be false initially", state.isSyncing)
+        assertFalse("Screenshot blocking should default to false", state.isScreenshotBlockingEnabled)
         assertEquals("Volume keys should default to SYSTEM_VOLUME", TerminalVolumeKeysAction.SYSTEM_VOLUME, state.volumeKeysAction)
         assertEquals("Back button should default to PROMPT_DIALOG", TerminalBackButtonBehavior.PROMPT_DIALOG, state.backButtonBehavior)
         assertTrue("Pinch to zoom should default to true", state.isPinchToZoomEnabled)

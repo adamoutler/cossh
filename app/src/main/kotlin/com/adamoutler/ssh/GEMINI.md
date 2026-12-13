@@ -8,7 +8,7 @@ The `com.adamoutler.ssh` root package serves as the application lifecycle entryp
   - Registers the BouncyCastle security provider at position 2 (preserving the default Android TLS provider at position 1 while providing hardened cryptographic algorithms).
   - Installs `SecureCrashHandler` as the default uncaught exception handler to prevent credential leakage into stack traces or crash reports.
 - **`MainActivity`**: The primary `ComponentActivity` hosting Jetpack Compose UI.
-  - Enforces `WindowManager.LayoutParams.FLAG_SECURE` to block screenshots and task-switcher previews.
+  - Applies opt-in `WindowManager.LayoutParams.FLAG_SECURE` controlled by `SettingsManager.isScreenshotBlockingEnabled` (default `false`, so screenshots are allowed by default and can be disabled dynamically in Settings).
   - Sets `filterTouchesWhenObscured = true` to protect against tapjacking and overlay attacks.
   - Configures edge-to-edge window insets and handles incoming intent URIs for quick connection launches.
   - Coordinates Google Drive OAuth authorization result dispatching via `DriveSyncManager`.
