@@ -59,3 +59,16 @@ Result: **BUILD SUCCESSFUL in 16s** (120/120 tests passed, 0 failed, 0 warnings)
 ### Static Analysis
 - `./gradlew :detekt`: **PASSED** (163 Kotlin files analyzed, 0 code smells).
 - `./gradlew :app:lintDebug`: **PASSED** (BUILD SUCCESSFUL in 30s, 0 errors).
+
+## Consolidated Merge & Paparazzi Verification
+- Re-recorded Paparazzi snapshots in `linux/amd64` Docker (`docker.gitea.com/runner-images:ubuntu-latest`) for:
+  - `TerminalScreenContentScreenshotTest`
+  - `TerminalThemeScreenshotTest`
+  - `TerminalScreenResumeScreenshotTest`
+  - `TerminalScreen256ColorScreenshotTest`
+  - Result: `BUILD SUCCESSFUL` (18/18 Paparazzi tests passed).
+- Copied default connected terminal snapshot (`com.adamoutler.ssh.ui.components_TerminalScreenContentScreenshotTest_terminalScreen_Connected_Normal.png`) to `docs/qa/SSH-3-terminal-keyboard-default.png` and visually confirmed the extra keys button bar renders by default on connection open.
+- Post-merge consolidated checks:
+  - `./gradlew :detekt`: PASS (163 files, 0 code smells)
+  - `./gradlew :app:lintDebug --no-build-cache --rerun-tasks`: PASS (`BUILD SUCCESSFUL in 51s`)
+  - Merged targeted `:app:testDebugUnitTest` across SSH-1, SSH-2, and SSH-3: PASS (`BUILD SUCCESSFUL in 39s`)
