@@ -167,4 +167,39 @@ class TerminalSettingsIntegrationTest {
         applyKeepScreenOn(KeepScreenOnMode.SMART_AWAKE, isProximityNear = true, isDataFlowing = true)
         assertEquals(0, window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
+
+    @Test
+    fun testDefaultTerminalInputStateAndResolution() = runTest {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val storageManager = SecurityStorageManager(app)
+        val identityStorageManager = IdentityStorageManager(app)
+        val viewModel = AddEditProfileViewModel(app, storageManager, identityStorageManager)
+
+        viewModel.saveProfile(
+            id = "test_profile_default",
+            nickname = "Test Default",
+            host = "localhost",
+            port = "22",
+            protocol = com.adamoutler.ssh.data.Protocol.SSH,
+            username = "user",
+            authType = com.adamoutler.ssh.data.AuthType.PASSWORD,
+            password = null,
+            keyReference = null,
+        )
+
+        val profile = storageManager.getProfile("test_profile_default")
+        assertNotNull(profile)
+        assertEquals(1, profile?.terminalInputState)
+
+        // New or legacy (0) profiles open with keyboard + extra keys up (1) by default
+        assertEquals(1, resolveInitialTerminalInputState(profileTerminalInputState = null))
+        assertEquals(1, resolveInitialTerminalInputState(profileTerminalInputState = 1))
+        assertEquals(1, resolveInitialTerminalInputState(profileTerminalInputState = 0))
+        // Fixed mode (2) remains fixed
+        assertEquals(2, resolveInitialTerminalInputState(profileTerminalInputState = 2))
+        assertEquals(2, resolveInitialTerminalInputState(profileTerminalInputState = 2, initialTerminalInputState = 0))
+        // Explicit initialTerminalInputState = 0 overrides non-fixed state for targeted tests
+        assertEquals(0, resolveInitialTerminalInputState(profileTerminalInputState = 1, initialTerminalInputState = 0))
+        assertEquals(0, resolveInitialTerminalInputState(profileTerminalInputState = null, initialTerminalInputState = 0))
+    }
 }
