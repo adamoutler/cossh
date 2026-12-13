@@ -308,6 +308,7 @@ fun ConnectionListScreen(
             )
         } else {
             val newSessionId = java.util.UUID.randomUUID().toString()
+            ConnectionStateRepository.clearConnectionState(profileIdToConnect!!)
             val intent = Intent(context, SshService::class.java).apply {
                 action = SshService.ACTION_START
                 putExtra(SshService.EXTRA_PROFILE_ID, profileIdToConnect)
@@ -329,6 +330,7 @@ fun ConnectionListScreen(
                     viewModel.saveQuickConnectProfile(profile)
                 }
                 val newSessionId = java.util.UUID.randomUUID().toString()
+                ConnectionStateRepository.clearConnectionState(profile.id)
                 val intent = Intent(context, SshService::class.java).apply {
                     action = SshService.ACTION_START
                     putExtra(SshService.EXTRA_PROFILE_ID, profile.id)

@@ -282,4 +282,113 @@ class SshHandshakeCoordinatorTest {
             }
         }
     }
+
+    @Test
+    fun `executeWithConnection trims whitespace on host and propagates identity authType`() {
+        kotlinx.coroutines.runBlocking {
+            val identity = IdentityProfile(
+                id = "id_sync_auth",
+                name = "Password Identity",
+                username = "synced_user",
+                password = "secret".toByteArray(),
+                authType = AuthType.PASSWORD,
+            )
+            identityStorageManager.saveIdentity(identity)
+
+            var capturedConnectHost: String? = null
+            var capturedAuthProfile: ConnectionProfile? = null
+            var capturedEffectiveProfile: ConnectionProfile? = null
+
+            val spyCoordinator = object : SshHandshakeCoordinator(
+                hostKeyVerifier = dummyVerifier,
+                identityStorageManager = identityStorageManager,
+                context = context,
+            ) {
+                override fun connectClient(client: SSHClient, host: String, port: Int) {
+                    capturedConnectHost = host
+                }
+
+                override fun authenticateClient(
+                    client: SSHClient,
+                    profile: ConnectionProfile,
+                    keyPair: java.security.KeyPair?,
+                    identity: IdentityProfile?,
+                    effectiveProfile: ConnectionProfile,
+                ) {
+                    capturedAuthProfile = profile
+                    capturedEffectiveProfile = effectiveProfile
+                }
+            }
+
+            // Profile has leading/trailing whitespace in host AND stale authType = KEY
+            val staleProfile = ConnectionProfile(
+                id = "p_stale",
+                nickname = "Stale Profile",
+                host = "  ssh.example.com \t\n",
+                port = 2222,
+                username = "old_user",
+                authType = AuthType.KEY,
+                identityId = "id_sync_auth",
+            )
+
+            val blockHost = spyCoordinator.executeWithConnection(SSHClient(), staleProfile, null) { effective ->
+                assertEquals("ssh.example.com", effective.host)
+                assertEquals("synced_user", effective.username)
+                assertEquals(AuthType.PASSWORD, effective.authType)
+                effective.host
+            }
+
+            assertEquals("ssh.example.com", blockHost)
+            assertEquals("ssh.example.com", capturedConnectHost)
+            assertEquals(AuthType.PASSWORD, capturedEffectiveProfile?.authType)
+            assertEquals(AuthType.PASSWORD, capturedAuthProfile?.authType)
+        }
+    }
+
+    @Test
+    fun `executeWithConnection trims whitespace on host when useLocalDns is enabled`() {
+        kotlinx.coroutines.runBlocking {
+            var resolvedQueryHost: String? = null
+            var capturedInetHostName: String? = null
+
+            val spyCoordinator = object : SshHandshakeCoordinator(
+                hostKeyVerifier = dummyVerifier,
+                identityStorageManager = identityStorageManager,
+                context = context,
+            ) {
+                override fun resolveHostLocally(host: String): Array<java.net.InetAddress>? {
+                    resolvedQueryHost = host
+                    return arrayOf(java.net.InetAddress.getByAddress(byteArrayOf(10, 0, 0, 42)))
+                }
+
+                override fun connectClient(client: SSHClient, inetAddress: java.net.InetAddress, port: Int) {
+                    capturedInetHostName = inetAddress.hostName
+                }
+
+                override fun authenticateClient(
+                    client: SSHClient,
+                    profile: ConnectionProfile,
+                    keyPair: java.security.KeyPair?,
+                    identity: IdentityProfile?,
+                    effectiveProfile: ConnectionProfile,
+                ) {}
+            }
+
+            val profile = ConnectionProfile(
+                id = "p_local_dns_trim",
+                nickname = "Local DNS Trimmed",
+                host = "  lan-host.local  ",
+                port = 22,
+                authType = AuthType.PASSWORD,
+                useLocalDns = true,
+            )
+
+            spyCoordinator.executeWithConnection(SSHClient(), profile, null) { effective ->
+                assertEquals("lan-host.local", effective.host)
+            }
+
+            assertEquals("lan-host.local", resolvedQueryHost)
+            assertEquals("lan-host.local", capturedInetHostName)
+        }
+    }
 }

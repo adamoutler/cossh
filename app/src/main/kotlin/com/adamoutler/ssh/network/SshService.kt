@@ -144,6 +144,9 @@ class SshService : Service() {
     private fun getNotificationId(sessionId: String): Int = sessionId.hashCode()
 
     private fun startSshConnection(profileId: String, sessionId: String) {
+        // Immediately reset any stale Error/Disconnected/Terminated state before async I/O starts
+        ConnectionStateRepository.updateConnectionState(profileId, ConnectionState.Connecting)
+        ConnectionStateRepository.updateSessionState(sessionId, ConnectionState.Connecting)
         acquireWakeLockIfNeeded()
         val notification = createSummaryNotification()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {

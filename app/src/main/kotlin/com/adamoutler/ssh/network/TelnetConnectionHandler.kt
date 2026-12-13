@@ -53,7 +53,7 @@ class TelnetConnectionHandler : ConnectionProtocol {
                 ),
             )
 
-            tc.connect(profile.host, profile.port)
+            tc.connect(profile.host.trim(), profile.port)
 
             val writeChannel = Channel<ByteArray>(Channel.UNLIMITED)
 

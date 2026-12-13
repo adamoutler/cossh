@@ -90,7 +90,11 @@ class TerminalViewModel(application: Application) :
         activeProfileId?.let { profileId ->
             val profile = storageManager.getProfile(profileId)
             if (profile != null) {
-                storageManager.saveProfile(profile.copy(fontSize = size))
+                try {
+                    storageManager.updateProfileMetadata(profile.copy(fontSize = size))
+                } finally {
+                    profile.clearSensitiveData()
+                }
             }
         }
         settingsManager.globalFontSize = size
@@ -112,7 +116,11 @@ class TerminalViewModel(application: Application) :
         activeProfileId?.let { profileId ->
             val profile = storageManager.getProfile(profileId)
             if (profile != null) {
-                storageManager.saveProfile(profile.copy(colorTheme = theme.id))
+                try {
+                    storageManager.updateProfileMetadata(profile.copy(colorTheme = theme.id))
+                } finally {
+                    profile.clearSensitiveData()
+                }
             }
         }
         settingsManager.globalColorTheme = theme.id
@@ -130,7 +138,11 @@ class TerminalViewModel(application: Application) :
         activeProfileId?.let { profileId ->
             val profile = storageManager.getProfile(profileId)
             if (profile != null) {
-                storageManager.saveProfile(profile.copy(fontChoice = font.id))
+                try {
+                    storageManager.updateProfileMetadata(profile.copy(fontChoice = font.id))
+                } finally {
+                    profile.clearSensitiveData()
+                }
             }
         }
         settingsManager.globalFontChoice = font.id
@@ -149,7 +161,11 @@ class TerminalViewModel(application: Application) :
         activeProfileId?.let { profileId ->
             val profile = storageManager.getProfile(profileId)
             if (profile != null) {
-                storageManager.saveProfile(profile.copy(cursorStyle = style.id))
+                try {
+                    storageManager.updateProfileMetadata(profile.copy(cursorStyle = style.id))
+                } finally {
+                    profile.clearSensitiveData()
+                }
             }
         }
         settingsManager.globalCursorStyle = style.id
@@ -160,7 +176,11 @@ class TerminalViewModel(application: Application) :
         activeProfileId?.let { profileId ->
             val profile = storageManager.getProfile(profileId)
             if (profile != null) {
-                storageManager.saveProfile(profile.copy(cursorBlink = blink))
+                try {
+                    storageManager.updateProfileMetadata(profile.copy(cursorBlink = blink))
+                } finally {
+                    profile.clearSensitiveData()
+                }
             }
         }
         settingsManager.globalCursorBlink = blink

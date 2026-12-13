@@ -17,6 +17,10 @@ class SecurityStorageManager(private val context: Context, injectedPrefs: Shared
     companion object {
         private const val TAG = "SecurityStorageManager"
         const val KEY_AUTOMATION_SECRET = "key_automation_secret"
+
+        private val profileJson = Json {
+            ignoreUnknownKeys = true
+        }
     }
 
     val encryptedPrefs: SharedPreferences by lazy {
@@ -88,7 +92,7 @@ class SecurityStorageManager(private val context: Context, injectedPrefs: Shared
             throw IllegalArgumentException("Cannot persist ephemeral connection profile")
         }
         try {
-            val jsonString = Json.encodeToString(profile)
+            val jsonString = profileJson.encodeToString(profile)
             val editor = encryptedPrefs.edit()
             editor.putString(profile.id, jsonString)
 
@@ -105,13 +109,35 @@ class SecurityStorageManager(private val context: Context, injectedPrefs: Shared
         }
     }
 
+    /**
+     * Updates only the serialized JSON metadata of [profile] (e.g., sortOrder, folderId, UI settings)
+     * without touching or deleting the separately stored encrypted password (`"${profile.id}_pwd"`).
+     *
+     * Must be used whenever persisting profiles fetched via [getAllProfiles], which intentionally
+     * omit passwords from memory (SSH-138).
+     */
+    fun updateProfileMetadata(profile: ConnectionProfile) {
+        if (profile.isEphemeral) {
+            throw IllegalArgumentException("Cannot persist ephemeral connection profile")
+        }
+        try {
+            val jsonString = profileJson.encodeToString(profile)
+            encryptedPrefs.edit()
+                .putString(profile.id, jsonString)
+                .apply()
+        } catch (e: Exception) {
+            if (e is CryptoException || e is IllegalArgumentException) throw e
+            e.handleKeystoreExceptions("Failed to update profile metadata due to Keystore error.")
+        }
+    }
+
     fun getProfile(id: String): ConnectionProfile? {
         if (id.startsWith("ephemeral_") || EphemeralProfileStore.get(id) != null) {
             return EphemeralProfileStore.get(id)
         }
         try {
             val jsonString = encryptedPrefs.getString(id, null) ?: return null
-            val profile = Json.decodeFromString<ConnectionProfile>(jsonString)
+            val profile = profileJson.decodeFromString<ConnectionProfile>(jsonString)
             profile.password = decryptPassword(encryptedPrefs.getString("${id}_pwd", null))
             return profile
         } catch (e: kotlinx.serialization.SerializationException) {
@@ -133,7 +159,7 @@ class SecurityStorageManager(private val context: Context, injectedPrefs: Shared
                 // Skip password entries, key entries, and security metadata
                 if (value is String && !key.endsWith("_pwd") && !key.startsWith("key_") && !key.startsWith("app_lock_") && key != "sync_passphrase") {
                     try {
-                        val profile = Json.decodeFromString<ConnectionProfile>(value)
+                        val profile = profileJson.decodeFromString<ConnectionProfile>(value)
                         // Metadata-only loading: DO NOT hydrate the password here. (SSH-138)
                         // profile.password = decryptPassword(encryptedPrefs.getString("${profile.id}_pwd", null))
                         profiles.add(profile)

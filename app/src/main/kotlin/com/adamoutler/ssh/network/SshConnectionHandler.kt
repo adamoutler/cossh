@@ -55,7 +55,7 @@ class SshConnectionHandler(
                     sessionId = sessionId?.let { "${it}_jump" },
                 ) { _ ->
                     // 2. Open direct-tcpip channel to target host:port via the Jump Host
-                    val tunnel = jumpSshClient.newDirectConnection(profile.host, profile.port)
+                    val tunnel = jumpSshClient.newDirectConnection(profile.host.trim(), profile.port)
                     jumpTunnel = tunnel
 
                     // 3. Configure independent Host Key Verifier on target sshClient BEFORE connectVia initiates key exchange

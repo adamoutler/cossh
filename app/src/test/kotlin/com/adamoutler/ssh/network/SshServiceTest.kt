@@ -168,4 +168,24 @@ class SshServiceTest {
 
         assertTrue("State should transition to Error on connection failure", currentState is ConnectionState.Error)
     }
+
+    @Test
+    fun `ACTION_START synchronously resets stale Error state to Connecting`() {
+        val profileId = "stale_service_reset_profile"
+        val sessionId = "stale_service_reset_session"
+        ConnectionStateRepository.updateConnectionState(profileId, ConnectionState.Error("Stale error"))
+
+        val intent = Intent(SshService.ACTION_START).apply {
+            putExtra(SshService.EXTRA_PROFILE_ID, profileId)
+            putExtra(SshService.EXTRA_SESSION_ID, sessionId)
+        }
+        service.onStartCommand(intent, 0, 1)
+
+        // Immediately after onStartCommand returns (before async IO finishes), stale Error must be replaced
+        val state = ConnectionStateRepository.connectionStates.value[profileId]
+        assertTrue(
+            "Stale Error should be immediately replaced by Connecting (or subsequent Error from fast coroutine), was $state",
+            state is ConnectionState.Connecting || (state is ConnectionState.Error && state.message != "Stale error"),
+        )
+    }
 }
