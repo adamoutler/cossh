@@ -1,6 +1,6 @@
 ---
 name: adb-wifi-install
-description: Compiles and installs the Android app to a specified IP and port over Wi-Fi. It explicitly uses the standard debug signing key (~/.android/debug.keystore) for compilation and the standard ADB key (~/.android) for connection. Use when the user requests an installation and provides an IP address and port.
+description: Compiles and installs the Android app to a physical device over Wi-Fi, either using a specified IP:port or auto-discovering the device via mDNS (`avahi-browse -rt _adb-tls-connect._tcp`). Explicitly uses the standard debug signing key (~/.android/debug.keystore) for compilation and the standard ADB key (~/.android) for connection. Use when the user requests an installation to a phone/device over Wi-Fi.
 ---
 
 # ADB Wi-Fi Install
@@ -15,7 +15,16 @@ This skill provides instructions for compiling the Android application and insta
 
 ## Workflow
 
-When the user asks to compile and install the app to a specific IP and port, follow these exact steps:
+When the user asks to compile and install the app to a device over Wi-Fi (with or without specifying an IP and port), follow these exact steps:
+
+0. **Auto-Discover Device via mDNS (when IP:port is omitted or rotated):**
+   If the user does not provide an `IP:PORT` (e.g., "send it to my Fold" or "install on Pixel 9 Pro") or if the provided port refuses connection, discover active Wireless Debugging endpoints automatically via Avahi mDNS:
+   ```bash
+   avahi-browse -rt _adb-tls-connect._tcp
+   ```
+   Match the target device by `given_name` / `name` (e.g., `Pixel 10 Pro Fold`, `Pixel 9 Pro`), `hostname` (e.g., `Android_O86PSK2J.local`), or `serial` from the `txt` record, and use the resolved IPv4 `address` and `port`.
+   - If multiple devices are discovered and the user did not specify which one, ask before installing.
+   - If the device is not yet paired, ask the user for the Wireless Debugging pairing `IP:PORT` and 6-digit pairing code, then run `ADB_VENDOR_KEYS=~/.android adb pair <PAIR_IP>:<PAIR_PORT> <CODE>` before connecting.
 
 1. **Compile the App with Standard Signing Key:**
    Run the Gradle assemble command to build the debug APK. Explicitly pass the path to the standard debug keystore in the user's home folder (`~/.android/debug.keystore`) so it doesn't generate or use a random one.
@@ -27,10 +36,10 @@ When the user asks to compile and install the app to a specific IP and port, fol
      -Pandroid.injected.signing.key.password=android
    ```
 
-2. **Connect via ADB:**
-   Connect to the target device using the provided IP and port. Explicitly use the standard ADB keys located in the user's home folder (`~/.android`) to ensure authentication succeeds.
+2. **Connect via ADB and Verify Target:**
+   Connect to the target device using the provided or mDNS-discovered IP and port. Explicitly use the standard ADB keys located in the user's home folder (`~/.android`) to ensure authentication succeeds, and inspect `adb devices -l` before installing:
    ```bash
-   ADB_VENDOR_KEYS=~/.android adb connect <IP>:<PORT>
+   ADB_VENDOR_KEYS=~/.android adb connect <IP>:<PORT> && adb devices -l
    ```
 
 3. **Install the APK:**
